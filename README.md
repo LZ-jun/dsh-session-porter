@@ -18,7 +18,8 @@ Everything is local: the client half talks to the host half over one loopback ro
 (`/dsh-session-porter/*`), gated by a same-origin check plus a custom header. No network calls, no
 telemetry, no third-party service.
 
-`npm test` runs `test/smoke-client.cjs`, a dependency-free offline check that loads the client bundle
+`npm test` runs `test/smoke-client.cjs      # 客户端
+ test/host-admission.cjs     # 宿主准入`, a dependency-free offline check that loads the client bundle
 in a fake browser environment, calls its `apply()`, and renders the component once — the exact class
 of failure that would otherwise take the whole Web UI down.
 
@@ -91,11 +92,26 @@ The rest of this document is in Chinese.
 - 按钮没有底色，只有 1px 描边；配色直接跟随宿主深色主题（和余额插件同一套 `--dsw-alias-*` 取值）。
 - 面板、弹窗、提示都锚在这个入口上，不会撑高侧边栏。
 
-## 隐私
+## 隐私与访问控制
 
 - 只读本机会话日志与插件元数据，只往你选定的目录写文件。
-- 没有任何外部请求：不联网、不上报、不碰账号凭据。
+- 没有任何外部请求：不联网、不上报。
 - `plugins.json` 里只有元数据，不包含任何密钥或 token。
+
+### HTTP 路由接入宿主准入层
+
+插件的每个请求都先交给 DSH 的 Connection 服务判定：
+
+```js
+const rejection = ctx.connection.requestRejection({ headers: req.headers }) // 401 | 403 | undefined
+```
+
+- `requestRejection` 做的是宿主自己的 **Host / Origin 校验 + 浏览器凭据认证**，和 DSH 内置的
+  `/api` 路由同一套规则，所以浏览器里随便一个网页（哪怕能解析到 `127.0.0.1`）都调不动这里的接口。
+- 老一些的宿主只有 `connection.admit()`，插件会退回用它：`{ rejection: 401 | 403 }` 一样拦住。
+- 宿主没提供 Connection 服务时，插件退回自己的三重校验（自定义请求头 + 回环地址 + 同源 Origin），
+  并额外对写请求保留这层校验，作为纵深防御。
+- 因此 `engines.dsh` 声明为 `>=0.2.2-rc.1 <0.3.0-0`：这个区间内的宿主都有 Connection 准入层。
 
 ## 已知边界
 
@@ -106,7 +122,9 @@ The rest of this document is in Chinese.
 ## 开发
 
 ```sh
-npm test        # 加载 client bundle、调用 apply()、渲染一遍组件
+npm test        # 跑全部测试
+npm run test:client      # 加载 client bundle、调用 apply()、渲染一遍组件
+npm run test:admission   # 校验每个请求都会过宿主准入层
 ```
 
 仓库结构：
