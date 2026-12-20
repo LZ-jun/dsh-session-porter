@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-porter",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Export every conversation to a folder you pick (OneDrive works) and import it back on another machine, with a per-session picker, an overwrite switch and a confirm dialog. · 一键把对话导出到你指定的目录（OneDrive 也行），换台电脑再一键导回来；支持逐个会话挑选、覆盖开关和确认弹窗。",
   "type": "module",
   "main": "lib/host.js",
@@ -21,7 +21,7 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
   },
   "keywords": [
     "dsh",
@@ -60,8 +60,9 @@
     }
   },
   "scripts": {
-    "test": "node test/smoke-client.cjs && node test/host-admission.cjs",
+    "test": "node test/smoke-client.cjs && node test/host-admission.cjs && node test/host-wiring.cjs",
     "test:client": "node test/smoke-client.cjs",
-    "test:admission": "node test/host-admission.cjs"
+    "test:admission": "node test/host-admission.cjs",
+    "test:wiring": "node test/host-wiring.cjs"
   }
 }

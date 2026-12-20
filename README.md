@@ -14,14 +14,18 @@ you choose (OneDrive, a network share, a USB stick — anything the host can wri
 that folder back on the other machine. Sessions are selected per-bundle, contentless sessions are
 skipped, overwriting is a switch, and both actions go through a confirm dialog first.
 
-Everything is local: the client half talks to the host half over one loopback route
-(`/dsh-session-porter/*`), gated by a same-origin check plus a custom header. No network calls, no
-telemetry, no third-party service.
+Everything is local: the client half talks to the host half over one route
+(`/dsh-session-porter/*`). On DSH 0.3+ the route keeps the carrier's default `auth: "required"`
+policy, so the host's Connection layer runs Host/Origin source checks and browser-credential
+authentication before the plugin handler, and passes the admitted peer to it as the third argument.
+On DSH 0.2.x the plugin asks `connection.requestRejection` / `connection.admit` itself on every
+request. No network calls, no telemetry, no third-party service.
 
-`npm test` runs `test/smoke-client.cjs      # 客户端
- test/host-admission.cjs     # 宿主准入`, a dependency-free offline check that loads the client bundle
-in a fake browser environment, calls its `apply()`, and renders the component once — the exact class
-of failure that would otherwise take the whole Web UI down.
+`npm test` runs three dependency-free offline checks: `test/smoke-client.cjs` loads the client bundle
+in a fake browser environment, calls its `apply()`, and renders the component once (the exact class of
+failure that would otherwise take the whole Web UI down); `test/host-admission.cjs` covers admission
+wiring for both host generations; `test/host-wiring.cjs` checks that `lib/host.js` forwards the
+carrier-provided peer to the handler.
 
 The rest of this document is in Chinese.
 
@@ -67,7 +71,7 @@ The rest of this document is in Chinese.
 
 也可以把它当作本地 bundle 装进某个 profile（`dsh.bundle.patch` 指向仓库根的 `cordis.patch.yml`）。
 
-要求：DSH 自带 Web UI，Node ≥ 22（宿主侧要用 `zlib.zstdDecompressSync` 解会话日志）。
+要求：DSH 自带 Web UI，DSH `>=0.2.2-rc.1 <0.4.0-0`（0.2.x 与 0.3.x 都支持），Node ≥ 22（宿主侧要用 `zlib.zstdDecompressSync` 解会话日志）。
 
 ## 配置
 
@@ -100,18 +104,29 @@ The rest of this document is in Chinese.
 
 ### HTTP 路由接入宿主准入层
 
-插件的每个请求都先交给 DSH 的 Connection 服务判定：
+插件的接口**只能由已通过 DSH 宿主准入的请求调用**，不同宿主版本走不同通道：
 
-```js
-const rejection = ctx.connection.requestRejection({ headers: req.headers }) // 401 | 403 | undefined
-```
+- **DSH 0.3+（当前新版）**：路由注册时不写 `auth`，按载体的默认策略即 `required`。宿主 Connection 层先做
+  **Host / Origin 来源校验 + 浏览器凭据认证**，只把**已准入的 Peer** 作为处理器的第三个参数交进来：
 
-- `requestRejection` 做的是宿主自己的 **Host / Origin 校验 + 浏览器凭据认证**，和 DSH 内置的
-  `/api` 路由同一套规则，所以浏览器里随便一个网页（哪怕能解析到 `127.0.0.1`）都调不动这里的接口。
-- 老一些的宿主只有 `connection.admit()`，插件会退回用它：`{ rejection: 401 | 403 }` 一样拦住。
-- 宿主没提供 Connection 服务时，插件退回自己的三重校验（自定义请求头 + 回环地址 + 同源 Origin），
-  并额外对写请求保留这层校验，作为纵深防御。
-- 因此 `engines.dsh` 声明为 `>=0.2.2-rc.1 <0.3.0-0`：这个区间内的宿主都有 Connection 准入层。
+  ```js
+  handler(req, res, peer)   // peer 由载体准入后传入；未准入的请求根本到不了插件代码
+  ```
+
+  插件把这个 Peer 原样转交给 `handleRequest`，**有 Peer 就不再重复认证**。0.3 已移除
+  `connection.requestRejection`，`connection.admit()` 仍可用作补充。
+- **DSH 0.2.x**：路由没有载体级鉴权，插件对每个请求调用
+
+  ```js
+  const rejection = ctx.connection.requestRejection({ headers: req.headers }) // 401 | 403 | undefined
+  ```
+
+  返回 `401 / 403` 就拒绝；没有该方法的宿主退回 `connection.admit()` 的 `{ rejection }` 形态。
+- **纵深防御**：所有写请求（POST）另外还要过插件自己的三重校验（自定义请求头 + 回环地址 + 同源 Origin）。
+- 两种宿主下，浏览器里随便一个网页（哪怕能解析到 `127.0.0.1`）都调不动这里的接口。
+
+`engines.dsh` 声明为 `>=0.2.2-rc.1 <0.4.0-0`：上界留到 0.4，0.3.x 的候选版（如 `0.3.0-rc.4`）也包含在内
+——DSH 判定兼容性时带 `includePrerelease: true`。
 
 ## 已知边界
 
@@ -124,7 +139,8 @@ const rejection = ctx.connection.requestRejection({ headers: req.headers }) // 4
 ```sh
 npm test        # 跑全部测试
 npm run test:client      # 加载 client bundle、调用 apply()、渲染一遍组件
-npm run test:admission   # 校验每个请求都会过宿主准入层
+npm run test:admission   # 校验每个请求都会过宿主准入层（0.2.x 两代通道 + 0.3.x Peer）
+npm run test:wiring      # 校验 lib/host.js 把载体传来的 Peer 转交给处理器
 ```
 
 仓库结构：
@@ -135,6 +151,8 @@ lib/impl.js     # 全部逻辑：扫描会话、导出、导入、插件清单
 lib/client.js   # 侧边栏按钮、设置面板、确认弹窗
 cordis.patch.yml
 test/smoke-client.cjs
+test/host-admission.cjs
+test/host-wiring.cjs
 ```
 
 ## License

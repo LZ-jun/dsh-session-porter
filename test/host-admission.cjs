@@ -42,10 +42,10 @@ function fakeResponse() {
   }
 }
 
-async function call(ctx, request) {
+async function call(ctx, request, peer) {
   const { handleRequest } = await import(implPath)
   const response = fakeResponse()
-  await handleRequest(ctx, {}, request, response)
+  await handleRequest(ctx, {}, request, response, peer)
   let parsed = null
   try {
     parsed = JSON.parse(response.out.body)
@@ -99,6 +99,21 @@ async function call(ctx, request) {
   await call(ctxCount, fakeRequest())
   await call(ctxCount, fakeRequest())
   check('两个请求 → 调用了两次 requestRejection', asked, 2)
+
+  // 8) DSH 0.3.x：路由默认 auth required，宿主 Connection 已准入并把 Peer 交给处理器。
+  //    有 Peer 就不该再重复认证（0.3 已删掉 requestRejection）。
+  let askedWhenPeer = 0
+  const ctxPeer = { connection: { requestRejection: () => { askedWhenPeer += 1; return 401 } } }
+  const peerResult = await call(ctxPeer, fakeRequest(), { principal: 'peer-1' })
+  check('0.3.x 已给 Peer → 200', peerResult.status, 200)
+  check('0.3.x 已给 Peer → 不再调用 requestRejection', askedWhenPeer, 0)
+  check('health stamp 升到 L5', peerResult.body && peerResult.body.stamp, 'L5')
+
+  // 9) 0.3.x 的 connection.admit 形态：{ peer } 放行，{ rejection: 403 } 拒绝。
+  const ctxAdmitPeer = { connection: { admit: () => ({ peer: { principal: 'p' } }) } }
+  check('connection.admit={peer} → 200', (await call(ctxAdmitPeer, fakeRequest())).status, 200)
+  const ctxAdmit403 = { connection: { admit: () => ({ rejection: 403 }) } }
+  check('connection.admit={rejection:403} → 403', (await call(ctxAdmit403, fakeRequest())).status, 403)
 
   console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAILED`)
   process.exit(failed === 0 ? 0 : 1)
