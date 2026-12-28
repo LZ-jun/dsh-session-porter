@@ -71,7 +71,7 @@ The rest of this document is in Chinese.
 
 也可以把它当作本地 bundle 装进某个 profile（`dsh.bundle.patch` 指向仓库根的 `cordis.patch.yml`）。
 
-要求：DSH 自带 Web UI，DSH `>=0.2.2-rc.1 <0.4.0-0`（0.2.x 与 0.3.x 都支持），Node ≥ 22（宿主侧要用 `zlib.zstdDecompressSync` 解会话日志）。
+要求：DSH 自带 Web UI，DSH `>=0.2.2-rc.1 <0.5.0-0`（0.2.x / 0.3.x / 0.4.x 都支持），Node ≥ 22（宿主侧要用 `zlib.zstdDecompressSync` 解会话日志）。
 
 ## 配置
 
@@ -125,8 +125,18 @@ The rest of this document is in Chinese.
 - **纵深防御**：所有写请求（POST）另外还要过插件自己的三重校验（自定义请求头 + 回环地址 + 同源 Origin）。
 - 两种宿主下，浏览器里随便一个网页（哪怕能解析到 `127.0.0.1`）都调不动这里的接口。
 
-`engines.dsh` 声明为 `>=0.2.2-rc.1 <0.4.0-0`：上界留到 0.4，0.3.x 的候选版（如 `0.3.0-rc.4`）也包含在内
+`engines.dsh` 声明为 `>=0.2.2-rc.1 <0.5.0-0`：上界留到 0.5，0.3.x / 0.4.x 的候选版（如 `0.3.0-rc.4`、`0.4.0-rc.1`）都包含在内
 ——DSH 判定兼容性时带 `includePrerelease: true`。
+
+### 侧栏留白（0.4.x 布局）
+
+入口仍然是 `sidebar.footer.action` 的悬浮条（悬在 footer 正上方 8px）。DSH 0.4 把会话列表放进了
+更内层的滚动容器（`.scrollArea` / 工作区 `.listArea`），不再和 footer 是兄弟；插件会从 footer
+往上找所有**底边贴着悬浮条上沿、横向与侧栏交叠**的滚动容器（含带 `data-sidebar-scrollport` /
+`data-sidebar-list-area` 标记的两个），给它们加 44px `padding-bottom`，
+所以最后几行能滚到悬浮条上面，不会被压住、点不到。`listArea` 在外层还能滚时是 `overflow-y:hidden`
+（scroll-state 容器查询），按属性也照样预先留白，等它接管滚动就不用等下一轮测量。
+窗口宽度变化（展开 / 收起侧栏）会重新测量；卸载时恢复原样。
 
 ## 已知边界
 
