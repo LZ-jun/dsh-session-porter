@@ -128,15 +128,18 @@ The rest of this document is in Chinese.
 `engines.dsh` 声明为 `>=0.2.2-rc.1 <0.5.0-0`：上界留到 0.5，0.3.x / 0.4.x 的候选版（如 `0.3.0-rc.4`、`0.4.0-rc.1`）都包含在内
 ——DSH 判定兼容性时带 `includePrerelease: true`。
 
-### 侧栏留白（0.4.x 布局）
+### 侧栏布局（0.4.x）
 
-入口仍然是 `sidebar.footer.action` 的悬浮条（悬在 footer 正上方 8px）。DSH 0.4 把会话列表放进了
-更内层的滚动容器（`.scrollArea` / 工作区 `.listArea`），不再和 footer 是兄弟；插件会从 footer
-往上找所有**底边贴着悬浮条上沿、横向与侧栏交叠**的滚动容器（含带 `data-sidebar-scrollport` /
-`data-sidebar-list-area` 标记的两个），给它们加 44px `padding-bottom`，
-所以最后几行能滚到悬浮条上面，不会被压住、点不到。`listArea` 在外层还能滚时是 `overflow-y:hidden`
-（scroll-state 容器查询），按属性也照样预先留白，等它接管滚动就不用等下一轮测量。
-窗口宽度变化（展开 / 收起侧栏）会重新测量；卸载时恢复原样。
+DSH 0.4 的 footerActions 是 `display:flex` 的一行。插件会给它加 `flex-wrap: wrap`，让自己的入口
+（`flex:1 0 100%`）占满单独一行，排在余额插件上面：这块 UI 成了文档流里的普通一行，会把上面的
+会话列表自然往上挤，**不再浮在列表上** —— 不管列表滚到顶还是滚到底，都不会盖住会话、点不到。
+
+之前试过给 0.4 的滚动容器加 44px `padding-bottom`，但那只在「外层滚到底、`listArea` 接管滚动」
+时有效；滚回顶部时 `listArea` 又变回 `overflow-y:hidden`，padding 进不了被裁掉的可见区，所以顶部
+会重新重叠 —— 现在改用自然流，和滚动状态无关。
+
+更早的宿主（页面里没有 `data-sidebar-scrollport` / `data-sidebar-list-area`）仍然用悬浮条 +
+给相邻滚动容器留 44px 的旧做法。窗口宽度变化（展开 / 收起侧栏）会重新测量；卸载时恢复原样。
 
 ## 已知边界
 
